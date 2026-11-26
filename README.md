@@ -38,7 +38,7 @@ $phone->detectedRegion(); // "RU"
 ## Constructors
 
 - `Phone::create($phone, $region = 'RU')` parses and validates raw input
-- `Phone::fromE164($e164)` creates from a pre-normalized E.164 string and still validates it
+- `Phone::fromE164($e164)` requires a canonical E.164 string and validates it against numbering metadata
 - `Phone::tryCreate($phone, $region = 'RU')` returns `null` instead of throwing
 
 The region is only a parsing hint for local formats. Numbers starting with `+` are parsed region-agnostically. The stored value is always E.164.
@@ -53,4 +53,6 @@ Invalid input throws `InvalidArgumentException`. Static `isValid()` can be used 
 
 ## Performance
 
-The parsed `PhoneNumber` instance is created lazily and cached on the value object after the first formatting/classification call.
+The parsed number is reused from construction for formatting and classification.
+
+Extensions are rejected rather than silently discarded. Non-geographic calling codes return null from `detectedRegion()`. Numbering-plan validation does not verify ownership or reachability.

@@ -30,3 +30,19 @@ it('compares and masks normalized numbers', function (): void {
     expect($phone->equals($same))->toBeTrue()
         ->and($phone->masked())->toBe('+1******2671');
 });
+
+
+it('requires canonical E164 at the strict factory', function (string $number): void {
+    expect(fn () => Phone::fromE164($number))->toThrow(\InvalidArgumentException::class);
+})->with(['+1 415 555 2671', '4155552671', 'tel:+14155552671', '+14155552671 ext 123', "+14155552671\n"]);
+
+it('rejects extensions instead of silently dropping them', function (): void {
+    expect(Phone::tryCreate('+1 415 555 2671 ext 123'))->toBeNull()
+        ->and(Phone::isValid('+1 415 555 2671 ext 123'))->toBeFalse();
+});
+
+it('does not expose non-geographic calling codes as ISO country codes', function (): void {
+    $phone = Phone::fromE164('+80012345678');
+    expect($phone->countryCode())->toBe(800)
+        ->and($phone->detectedRegion())->toBeNull();
+});

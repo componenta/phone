@@ -15,12 +15,14 @@ use Stringable;
 
 final class Phone implements Stringable, JsonSerializable
 {
-    /** Lazy cache populated on first parseStored() call. */
     private ?PhoneNumber $parsed = null;
 
     private function __construct(
         public readonly string $value,
-    ) {}
+        PhoneNumber $parsed,
+    ) {
+        $this->parsed = $parsed;
+    }
 
 
     /**
@@ -45,7 +47,7 @@ final class Phone implements Stringable, JsonSerializable
         try {
             $number = $util->parse($phone, strtoupper($region));
 
-            if (!$util->isValidNumber($number)) {
+            if ($number->hasExtension() || !$util->isValidNumber($number)) {
                 throw new InvalidArgumentException(
                     "Invalid phone number: {$phone}"
                 );
@@ -53,6 +55,7 @@ final class Phone implements Stringable, JsonSerializable
 
             return new self(
                 $util->format($number, PhoneNumberFormat::E164),
+                $number,
             );
         } catch (NumberParseException $e) {
             throw new InvalidArgumentException(
@@ -69,12 +72,17 @@ final class Phone implements Stringable, JsonSerializable
      */
     public static function fromE164(string $e164): self
     {
+        if (preg_match('/\A\+[1-9][0-9]{1,14}\z/', $e164) !== 1) {
+            throw new InvalidArgumentException('Expected a canonical E.164 number.');
+        }
+
         $util = self::util();
 
         try {
             $number = $util->parse($e164, null);
 
-            if (!$util->isValidNumber($number)) {
+            if ($number->hasExtension() || !$util->isValidNumber($number)
+                || $util->format($number, PhoneNumberFormat::E164) !== $e164) {
                 throw new InvalidArgumentException(
                     "Invalid E164 phone number: {$e164}"
                 );
@@ -119,7 +127,7 @@ final class Phone implements Stringable, JsonSerializable
         try {
             $number = $util->parse($phone, strtoupper($region));
 
-            return $util->isValidNumber($number);
+            return !$number->hasExtension() && $util->isValidNumber($number);
         } catch (NumberParseException) {
             return false;
         }
@@ -170,12 +178,13 @@ final class Phone implements Stringable, JsonSerializable
     {
         $e164        = $this->value;
         $prefixLen   = strlen((string) $this->countryCode()) + 1; // +1 for the leading "+"
-        $visibleTail = 4;
-        $maskLen     = strlen($e164) - $prefixLen - $visibleTail;
+        $nationalLength = strlen($e164) - $prefixLen;
+        $visibleTail = min(4, max(0, $nationalLength - 1));
+        $maskLen = $nationalLength - $visibleTail;
 
         return substr($e164, 0, $prefixLen)
             . str_repeat('*', max(0, $maskLen))
-            . substr($e164, -$visibleTail);
+            . ($visibleTail > 0 ? substr($e164, -$visibleTail) : '');
     }
 
     /**
@@ -193,7 +202,7 @@ final class Phone implements Stringable, JsonSerializable
     {
         $code = self::util()->getRegionCodeForNumber($this->parseStored());
 
-        if ($code === null || $code === 'ZZ') {
+        if ($code === null || $code === 'ZZ' || $code === '001') {
             return null;
         }
 
@@ -223,7 +232,7 @@ final class Phone implements Stringable, JsonSerializable
 
     /**
      * Parses the stored E164 value into a PhoneNumber object.
-     * Result is cached; subsequent calls are free.
+     * The initial parse is reused; parsing is only needed if the cache is absent.
      * Wraps NumberParseException into RuntimeException because the stored value
      * must always be valid; if it's not, the data is corrupted.
      *
