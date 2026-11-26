@@ -10,19 +10,14 @@ use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumber;
 use libphonenumber\PhoneNumberFormat;
 use libphonenumber\PhoneNumberUtil;
-use RuntimeException;
 use Stringable;
 
 final class Phone implements Stringable, JsonSerializable
 {
-    private ?PhoneNumber $parsed = null;
-
     private function __construct(
         public readonly string $value,
-        PhoneNumber $parsed,
-    ) {
-        $this->parsed = $parsed;
-    }
+        private readonly PhoneNumber $parsed,
+    ) {}
 
 
     /**
@@ -36,31 +31,22 @@ final class Phone implements Stringable, JsonSerializable
      */
     public static function create(string $phone, string $region = 'RU'): self
     {
-        $phone = trim($phone);
+        if (preg_match('/[\x00-\x1f\x7f]/', $phone) === 1) {
+            throw new InvalidArgumentException('Phone number contains control characters.');
+        }
 
+        $phone = trim($phone);
         if ($phone === '') {
-            throw new InvalidArgumentException('Phone number cannot be empty');
+            throw new InvalidArgumentException('Phone number cannot be empty.');
         }
 
         $util = self::util();
 
         try {
             $number = $util->parse($phone, strtoupper($region));
-
-            if ($number->hasExtension() || !$util->isValidNumber($number)) {
-                throw new InvalidArgumentException(
-                    "Invalid phone number: {$phone}"
-                );
-            }
-
-            return new self(
-                $util->format($number, PhoneNumberFormat::E164),
-                $number,
-            );
+            return self::fromParsed($number);
         } catch (NumberParseException $e) {
-            throw new InvalidArgumentException(
-                'Invalid phone number format: ' . $e->getMessage()
-            );
+            throw new InvalidArgumentException('Invalid phone number format.', previous: $e);
         }
     }
 
@@ -76,26 +62,12 @@ final class Phone implements Stringable, JsonSerializable
             throw new InvalidArgumentException('Expected a canonical E.164 number.');
         }
 
-        $util = self::util();
-
-        try {
-            $number = $util->parse($e164, null);
-
-            if ($number->hasExtension() || !$util->isValidNumber($number)
-                || $util->format($number, PhoneNumberFormat::E164) !== $e164) {
-                throw new InvalidArgumentException(
-                    "Invalid E164 phone number: {$e164}"
-                );
-            }
-
-            return new self(
-                $util->format($number, PhoneNumberFormat::E164)
-            );
-        } catch (NumberParseException $e) {
-            throw new InvalidArgumentException(
-                'Invalid phone number: ' . $e->getMessage()
-            );
+        $phone = self::create($e164);
+        if ($phone->value !== $e164) {
+            throw new InvalidArgumentException('Expected a canonical E.164 number.');
         }
+
+        return $phone;
     }
 
     /**
@@ -116,21 +88,7 @@ final class Phone implements Stringable, JsonSerializable
      */
     public static function isValid(string $phone, string $region = 'RU'): bool
     {
-        $phone = trim($phone);
-
-        if ($phone === '') {
-            return false;
-        }
-
-        $util = self::util();
-
-        try {
-            $number = $util->parse($phone, strtoupper($region));
-
-            return !$number->hasExtension() && $util->isValidNumber($number);
-        } catch (NumberParseException) {
-            return false;
-        }
+        return self::tryCreate($phone, $region) !== null;
     }
 
 
@@ -139,7 +97,7 @@ final class Phone implements Stringable, JsonSerializable
      */
     public function format(PhoneNumberFormat $format = PhoneNumberFormat::INTERNATIONAL): string
     {
-        return self::util()->format($this->parseStored(), $format);
+        return self::util()->format($this->parsed, $format);
     }
 
     /**
@@ -192,15 +150,13 @@ final class Phone implements Stringable, JsonSerializable
      */
     public function countryCode(): int
     {
-        return $this->parseStored()->getCountryCode();
+        return $this->parsed->getCountryCode();
     }
 
-    /**
-     * Returns the ISO 3166-1 alpha-2 region detected from the number itself.
-     */
+    /** Returns the region code from numbering metadata, or null for non-geographic numbers. */
     public function detectedRegion(): ?string
     {
-        $code = self::util()->getRegionCodeForNumber($this->parseStored());
+        $code = self::util()->getRegionCodeForNumber($this->parsed);
 
         if ($code === null || $code === 'ZZ' || $code === '001') {
             return null;
@@ -230,38 +186,23 @@ final class Phone implements Stringable, JsonSerializable
     }
 
 
-    /**
-     * Parses the stored E164 value into a PhoneNumber object.
-     * The initial parse is reused; parsing is only needed if the cache is absent.
-     * Wraps NumberParseException into RuntimeException because the stored value
-     * must always be valid; if it's not, the data is corrupted.
-     *
-     * @throws RuntimeException If the stored E164 value cannot be parsed.
-     */
-    private function parseStored(): PhoneNumber
+    private static function fromParsed(PhoneNumber $number): self
     {
-        if ($this->parsed !== null) {
-            return $this->parsed;
+        $util = self::util();
+        if ($number->hasExtension() || !$util->isValidNumber($number)) {
+            throw new InvalidArgumentException('Invalid phone number or unsupported extension.');
         }
 
-        try {
-            return $this->parsed = self::util()->parse($this->value, null);
-        } catch (NumberParseException $e) {
-            throw new RuntimeException(
-                "Stored phone number is corrupted: {$this->value}",
-                previous: $e,
-            );
+        $e164 = $util->format($number, PhoneNumberFormat::E164);
+        if (preg_match('/\A\+[1-9][0-9]{1,14}\z/', $e164) !== 1) {
+            throw new InvalidArgumentException('Phone number exceeds E.164 limits.');
         }
+
+        return new self($e164, $number);
     }
 
-    /**
-     * Returns the shared PhoneNumberUtil singleton.
-     * Cached statically; getInstance() is cheap, but explicit is cleaner.
-     */
     private static function util(): PhoneNumberUtil
     {
-        static $util = null;
-
-        return $util ??= PhoneNumberUtil::getInstance();
+        return PhoneNumberUtil::getInstance();
     }
 }

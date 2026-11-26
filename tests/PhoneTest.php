@@ -46,3 +46,16 @@ it('does not expose non-geographic calling codes as ISO country codes', function
     expect($phone->countryCode())->toBe(800)
         ->and($phone->detectedRegion())->toBeNull();
 });
+
+it('constructs canonical numbers with all derived representations available', function (): void {
+    $number = Phone::fromE164('+14155552671');
+    expect($number->value)->toBe('+14155552671')
+        ->and($number->countryCode())->toBe(1)
+        ->and($number->toRfc3966())->toBe('tel:+1-415-555-2671')
+        ->and($number->equals(Phone::create('+1 415 555 2671')))->toBeTrue();
+});
+
+it('rejects control characters consistently in parsing and validation', function (string $input): void {
+    expect(Phone::tryCreate($input))->toBeNull()
+        ->and(Phone::isValid($input))->toBeFalse();
+})->with(["\0+14155552671", "+14155552671\n", "+1415\t5552671"]);
