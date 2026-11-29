@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Stdlib;
 
+use Componenta\Stdlib\Internal\PhoneNumberParser;
 use InvalidArgumentException;
 use JsonSerializable;
 use libphonenumber\NumberParseException;
@@ -40,10 +41,12 @@ final class Phone implements Stringable, JsonSerializable
             throw new InvalidArgumentException('Phone number cannot be empty.');
         }
 
-        $util = self::util();
-
         try {
-            $number = $util->parse($phone, strtoupper($region));
+            $number = PhoneNumberParser::parseValid($phone, strtoupper($region));
+            if ($number === null) {
+                throw new InvalidArgumentException('Invalid phone number or unsupported extension.');
+            }
+
             return self::fromParsed($number);
         } catch (NumberParseException $e) {
             throw new InvalidArgumentException('Invalid phone number format.', previous: $e);
@@ -189,7 +192,7 @@ final class Phone implements Stringable, JsonSerializable
     private static function fromParsed(PhoneNumber $number): self
     {
         $util = self::util();
-        if ($number->hasExtension() || !$util->isValidNumber($number)) {
+        if ($number->hasExtension()) {
             throw new InvalidArgumentException('Invalid phone number or unsupported extension.');
         }
 

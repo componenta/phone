@@ -45,6 +45,8 @@ The region is only a parsing hint for local formats. Numbers starting with `+` a
 
 ## Validation And Errors
 
+`PhoneValidator::validate(string $value, ?string $region = null): ?PhoneValidationFailure` checks raw input without creating a value object or normalizing to E.164. Returns `null` for valid input. When provided, `region` is both the parsing hint and the required detected region (comparison is case-insensitive); with `null`, parsing must succeed without a regional hint. Failure exposes `reason` (`PhoneValidationError::InvalidNumber` or `PhoneValidationError::InvalidRegion`), optional `parseError` for parser failures and `actualRegion` for region mismatches (including `001` for non-geographic numbers). The raw check accepts extensions permitted by libphonenumber, unlike the `Phone` value object. It does not establish ownership or reachability.
+
 Invalid input throws `InvalidArgumentException`. Static `isValid()` can be used for boolean checks when no value object is needed.
 
 ## Serialization
