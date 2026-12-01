@@ -59,3 +59,23 @@ it('rejects control characters consistently in parsing and validation', function
     expect(Phone::tryCreate($input))->toBeNull()
         ->and(Phone::isValid($input))->toBeFalse();
 })->with(["\0+14155552671", "+14155552671\n", "+1415\t5552671"]);
+
+it('formats for display while keeping the serialized E164 number stable', function (): void {
+    $phone = Phone::create('(415) 555-2671', 'us');
+
+    expect($phone->toNational())->toBe('(415) 555-2671')
+        ->and($phone->toInternational())->toBe('+1 415-555-2671')
+        ->and(json_encode($phone, JSON_THROW_ON_ERROR))->toBe('"+14155552671"');
+});
+
+it('rejects a blank phone number and preserves a parser failure when input cannot be parsed', function (): void {
+    expect(fn () => Phone::create('  '))->toThrow(\InvalidArgumentException::class, 'Phone number cannot be empty.');
+
+    try {
+        Phone::create('not a phone number', 'US');
+        throw new \LogicException('A parser failure was expected.');
+    } catch (\InvalidArgumentException $failure) {
+        expect($failure->getMessage())->toBe('Invalid phone number format.')
+            ->and($failure->getPrevious())->toBeInstanceOf(\libphonenumber\NumberParseException::class);
+    }
+});

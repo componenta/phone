@@ -13,6 +13,7 @@ it('accepts valid raw numbers with the appropriate region policy', function (str
 })->with([
     'international' => ['+14155552671', null],
     'national' => ['(415) 555-2671', 'US'],
+    'lowercase region with national number' => ['(415) 555-2671', 'us'],
     'explicit region' => ['+14155552671', 'US'],
     'lowercase region with international number' => ['+14155552671', 'us'],
     'non-geographic international' => ['+80012345678', null],
