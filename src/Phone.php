@@ -131,9 +131,9 @@ final class Phone implements Stringable, JsonSerializable
      * Masks the number for logs and UI.
      * Preserves the country code prefix and last 4 digits, masks the middle.
      *
-     * +7  -> "+7916***4567"   (prefix length 2)
-     * +44 -> "+44791***3456"  (prefix length 3)
-     * +1  -> "+1415***2671"   (prefix length 2)
+     * +7  -> "+7******4567"   (prefix length 2)
+     * +44 -> "+44******3456"  (prefix length 3)
+     * +1  -> "+1******2671"   (prefix length 2)
      */
     public function masked(): string
     {

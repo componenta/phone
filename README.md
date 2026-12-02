@@ -53,6 +53,8 @@ Invalid input throws `InvalidArgumentException`. Static `isValid()` can be used 
 
 `__toString()` and `jsonSerialize()` return the E.164 value. `masked()` preserves the country code and the last four digits for logs and UI.
 
+Before upgrading from 1.x, export stored PHP-serialized `Phone` objects as E.164 strings using 1.x. Rebuild them with `Phone::fromE164()` after upgrading.
+
 ## Performance
 
 The parsed number is reused from construction for formatting and classification.
