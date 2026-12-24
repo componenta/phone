@@ -15,6 +15,8 @@ use Stringable;
 
 final class Phone implements Stringable, JsonSerializable
 {
+    private const string E164_PATTERN = '/\A\+[1-9][0-9]{1,14}\z/';
+
     private function __construct(
         public readonly string $value,
         private readonly PhoneNumber $parsed,
@@ -61,7 +63,7 @@ final class Phone implements Stringable, JsonSerializable
      */
     public static function fromE164(string $e164): self
     {
-        if (preg_match('/\A\+[1-9][0-9]{1,14}\z/', $e164) !== 1) {
+        if (preg_match(self::E164_PATTERN, $e164) !== 1) {
             throw new InvalidArgumentException('Expected a canonical E.164 number.');
         }
 
@@ -129,7 +131,7 @@ final class Phone implements Stringable, JsonSerializable
 
     /**
      * Masks the number for logs and UI.
-     * Preserves the country code prefix and last 4 digits, masks the middle.
+     * Keeps the calling code and up to four trailing digits, hiding at least one digit.
      *
      * +7  -> "+7******4567"   (prefix length 2)
      * +44 -> "+44******3456"  (prefix length 3)
@@ -153,7 +155,8 @@ final class Phone implements Stringable, JsonSerializable
      */
     public function countryCode(): int
     {
-        return $this->parsed->getCountryCode();
+        return $this->parsed->getCountryCode()
+            ?? throw new \LogicException('Validated phone number has no country calling code.');
     }
 
     /** Returns the region code from numbering metadata, or null for non-geographic numbers. */
@@ -197,7 +200,7 @@ final class Phone implements Stringable, JsonSerializable
         }
 
         $e164 = $util->format($number, PhoneNumberFormat::E164);
-        if (preg_match('/\A\+[1-9][0-9]{1,14}\z/', $e164) !== 1) {
+        if (preg_match(self::E164_PATTERN, $e164) !== 1) {
             throw new InvalidArgumentException('Phone number exceeds E.164 limits.');
         }
 

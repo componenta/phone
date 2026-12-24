@@ -31,10 +31,25 @@ it('compares and masks normalized numbers', function (): void {
         ->and($phone->masked())->toBe('+1******2671');
 });
 
+it('hides a national digit even when the number has only four national digits', function (): void {
+    $phone = Phone::fromE164('+6837012');
+
+    expect($phone->countryCode())->toBe(683)
+        ->and($phone->masked())->toBe('+683*012')
+        ->and((string) $phone)->toBe('+6837012');
+});
+
 
 it('requires canonical E164 at the strict factory', function (string $number): void {
     expect(fn () => Phone::fromE164($number))->toThrow(\InvalidArgumentException::class);
 })->with(['+1 415 555 2671', '4155552671', 'tel:+14155552671', '+14155552671 ext 123', "+14155552671\n"]);
+
+it('rejects an extra national trunk prefix at the E164 factory even when parsing can normalize it', function (): void {
+    $number = '+4402079460018';
+
+    expect(Phone::create($number)->value)->toBe('+442079460018')
+        ->and(fn () => Phone::fromE164($number))->toThrow(\InvalidArgumentException::class, 'Expected a canonical E.164 number.');
+});
 
 it('rejects extensions instead of silently dropping them', function (): void {
     expect(Phone::tryCreate('+1 415 555 2671 ext 123'))->toBeNull()
